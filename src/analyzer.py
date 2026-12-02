@@ -1,5 +1,5 @@
 import os
-import pandas
+import pandas as pd
 import sys
 
 DATA_PATH = os.path.join("data", "pse_raw_15min.csv")
@@ -28,3 +28,24 @@ STORAGE_TECHS: dict[str, dict] = {
         "max_duration_h": 100,  
         "trl": "TRL 7-8 (FOAK)",
         "notes": "Lowest multi-day CAPEX (~28.5 USD/kWh at 100h); low RTE requires large RES charging surplus",}}
+
+def main():
+    load_and_agg_hourly()
+
+def load_and_agg_hourly(filepath:str)-> pd.DataFrame:
+    """loads data, convert 15min interval => 1h interval"""
+    try:
+        df = pd.read_csv(filepath)
+    except FileNotFoundError:
+        sys.exit("File not found")
+    df["dtime_utc"] = pd.to_datetime(df["dtime_utc"])
+    df = df.set_index("dtime_utc").sort_index()
+    hourly_df=df[["demand", "wi", "pv"]].resample("1h").mean() #zamienia z 15 min interwalow na 1h interwaly z pandas
+    if hourly_df.isna().any().any():
+        sys.exit("Missing data") #jak gdzieś brakuje danych to konczy program, zeby nie liczyło z błedami                
+    hourly_df["oze_mwh"] = hourly_df["wi"] + hourly_df["pv"]
+    hourly_df["oze_share"] = hourly_df["oze_mwh"] / hourly_df["demand"] #nowe kolumny w tabeli
+    return hourly_df
+
+if __name__ == "__main__":
+    main()
